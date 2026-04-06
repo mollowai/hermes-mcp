@@ -79,9 +79,15 @@ defmodule Hermes.Server.Base do
     capabilities = module.server_capabilities()
     protocol_versions = module.supported_protocol_versions()
 
+    instructions =
+      if function_exported?(module, :instructions, 0),
+        do: module.instructions(),
+        else: nil
+
     state = %{
       module: module,
       server_info: server_info,
+      instructions: instructions,
       capabilities: capabilities,
       supported_versions: protocol_versions,
       transport: Map.new(opts.transport),
@@ -418,11 +424,13 @@ defmodule Hermes.Server.Base do
         client_capabilities
       )
 
-    result = %{
-      "protocolVersion" => protocol_version,
-      "serverInfo" => state.server_info,
-      "capabilities" => state.capabilities
-    }
+    result =
+      %{
+        "protocolVersion" => protocol_version,
+        "serverInfo" => state.server_info,
+        "capabilities" => state.capabilities
+      }
+      |> maybe_put_instructions(state.instructions)
 
     Logging.server_event("initializing", %{
       client_info: params["clientInfo"],
@@ -658,6 +666,11 @@ defmodule Hermes.Server.Base do
       server_registry: state.registry,
       server_module: state.module
     })
+  end
+
+  defp maybe_put_instructions(result, nil), do: result
+  defp maybe_put_instructions(result, instructions) when is_binary(instructions) do
+    Map.put(result, "instructions", instructions)
   end
 
   defp negotiate_protocol_version([latest | _] = supported_versions, requested_version) do

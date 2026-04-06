@@ -230,6 +230,36 @@ defmodule Hermes.Server do
   @callback server_info :: server_info()
 
   @doc """
+  Provides optional instructions for the MCP client.
+
+  Instructions are human-readable text that describe how the server should be used,
+  including behavioral guidance, best practices, and context for the server's tools.
+  These are included in the `initialize` response per the MCP specification and are
+  typically injected into the client's system prompt.
+
+  Return `nil` to omit instructions from the initialize response.
+
+  When using `use Hermes.Server` with the `instructions` option, this callback is
+  automatically implemented. You only need to implement this manually if you require
+  dynamic instructions based on runtime conditions.
+
+  ## Examples
+
+      use Hermes.Server,
+        name: "my-server",
+        version: "1.0.0",
+        instructions: "Always call `save` before ending a session."
+
+  Or implement manually:
+
+      @impl Hermes.Server
+      def instructions do
+        "Use the remember tool proactively to store important decisions."
+      end
+  """
+  @callback instructions :: String.t() | nil
+
+  @doc """
   Declares the server's capabilities during initialization.
 
   This callback tells clients what features your server supports - which types of resources
@@ -398,7 +428,8 @@ defmodule Hermes.Server do
                       init: 2,
                       handle_sampling: 3,
                       handle_completion: 3,
-                      handle_roots: 3
+                      handle_roots: 3,
+                      instructions: 0
 
   @doc """
   Checks if the MCP session has been initialized.
@@ -514,6 +545,7 @@ defmodule Hermes.Server do
       unquote(maybe_define_server_info(env.module, opts[:name], opts[:version]))
       unquote(maybe_define_server_capabilities(env.module, opts[:capabilities]))
       unquote(maybe_define_protocol_versions(env.module, opts[:protocol_versions]))
+      unquote(maybe_define_instructions(env.module, opts[:instructions]))
 
       defoverridable handle_request: 2
     end
@@ -627,6 +659,15 @@ defmodule Hermes.Server do
       quote do
         @impl Hermes.Server
         def server_capabilities, do: unquote(Macro.escape(capabilities))
+      end
+    end
+  end
+
+  defp maybe_define_instructions(module, instructions) do
+    if not Module.defines?(module, {:instructions, 0}) do
+      quote do
+        @impl Hermes.Server
+        def instructions, do: unquote(instructions)
       end
     end
   end
