@@ -284,6 +284,14 @@ defmodule Hermes.Server.Transport.StreamableHTTP do
     else
       sse_handler? = Map.has_key?(state.sse_handlers, session_id)
 
+      # When the client sends a progressToken, it's opting in to receive
+      # progress notifications. Those require an SSE stream, so treat
+      # the request as SSE-eligible even without a pre-existing GET handler.
+      has_progress_token? =
+        get_in(message, ["params", "_meta", "progressToken"]) != nil
+
+      use_sse? = sse_handler? or has_progress_token?
+
       task =
         Task.Supervisor.async(state.task_supervisor, fn ->
           forward_request_to_server(
@@ -292,7 +300,7 @@ defmodule Hermes.Server.Transport.StreamableHTTP do
             session_id,
             context,
             timeout,
-            sse_handler?
+            use_sse?
           )
         end)
 
@@ -300,7 +308,7 @@ defmodule Hermes.Server.Transport.StreamableHTTP do
         type: :handle_message_for_sse,
         session_id: session_id,
         from: from,
-        has_sse_handler: sse_handler?
+        has_sse_handler: use_sse?
       }
 
       {:noreply, put_in(state.active_tasks[task.ref], task_info)}

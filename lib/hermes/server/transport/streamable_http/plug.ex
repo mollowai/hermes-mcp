@@ -333,6 +333,7 @@ if Code.ensure_loaded?(Plug) do
         case StreamableHTTP.handle_message(transport, session_id, body, context) do
           {:ok, response} when is_binary(response) ->
             send(self_pid, {:sse_message, response})
+            send(self_pid, :close_sse)
 
           {:error, reason} ->
             Logging.transport_event(
@@ -340,6 +341,8 @@ if Code.ensure_loaded?(Plug) do
               %{reason: reason},
               level: :error
             )
+
+            send(self_pid, :close_sse)
         end
       end)
     end
